@@ -1,0 +1,420 @@
+/**
+ * JJTree template file created by SF JavaCC plugin 1.5.28+ wizard for JavaCC 1.5.0+
+ */
+options
+{
+  static = false;
+}
+
+PARSER_BEGIN(MyNewGrammar)
+package semantic;
+import util.*;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.FileNotFoundException;
+import java.io.*;
+
+public class MyNewGrammar
+{
+  public QTList qtList = new QTList();
+
+  public void printQTList() throws IOException
+  {
+    qtList.printQTTable();
+  }
+
+  public static void main(String args []) throws FileNotFoundException
+  {
+    System.out.println("Reading from file...");
+    File f1 = new File("file2.txt");
+    FileInputStream fin = null;
+    try
+    {
+      fin = new FileInputStream(f1);
+    }
+    catch (FileNotFoundException e1)
+    {
+      // TODO Auto-generated catch block
+      e1.printStackTrace();
+    }
+    MyNewGrammar parser = new MyNewGrammar(fin);
+    try
+    {
+      SimpleNode n = parser.Start();
+      System.out.println("�﷨����");
+      n.dump("");
+      System.out.println("��Ԫʽ��");
+      parser.printQTList();
+    }
+    catch (Exception e)
+    {
+      System.out.println("Oops.");
+      System.out.println(e.getMessage());
+    }
+  }
+}
+
+PARSER_END(MyNewGrammar)
+
+SKIP :
+{
+  " "
+| "\t"
+| "\n"
+| "\r"
+| < "//" (~[ "\n", "\r" ])*
+    (
+      "\n"
+    | "\r"
+    | "\r\n"
+    ) >
+| < "/*" (~[ "*" ])* "*"
+    (
+      ~[ "/" ] (~[ "*" ])* "*"
+    )*
+    "/" >
+}
+
+TOKEN : /* LITERALS */
+{
+  < INTEGER_LITERAL :
+    < DECIMAL_LITERAL > ([ "l", "L" ])?
+  | < HEX_LITERAL > ([ "l", "L" ])?
+  | < OCTAL_LITERAL > ([ "l", "L" ])?
+  | < FLOAT_LITERAL > ([ "l", "L" ])? 
+  >
+| < #DECIMAL_LITERAL : [ "1"-"9" ] ([ "0"-"9" ])* >
+| < #HEX_LITERAL : "0" [ "x", "X" ] ([ "0"-"9", "a"-"f", "A"-"F" ])+ >
+| < #OCTAL_LITERAL : "0" ([ "0"-"7" ])* >
+| < FLOAT_LITERAL : ([ "0"-"9" ])* "." ([ "0"-"9" ])* >
+}
+
+TOKEN :
+{
+  < INT : "int" >
+| < DOUBLE : "double" >
+| < FLOAT : "float" >
+| < VOID : "void" >
+| < MAIN : "main" >
+| < IF : "if" >
+| < ELSE : "else" >
+| < WHILE : "while" >
+}
+
+TOKEN : /*operators*/
+{
+  < ADD : "+" >
+| < MUL : "*" >
+| < MIN : "-" >
+| < DIV : "/" >
+| < GT : ">" >
+| < LT : "<" >
+| < LE : "<=" >
+| < GE : ">=" >
+| < EQULAI : "=" >
+| < UNEQUAL : "!=" >
+}
+
+TOKEN :
+{
+  < SP : ";" >
+| < DH : "," >
+}
+
+TOKEN : /* IDENTIFIERS */
+{
+  < IDENTIFIER :
+    < LETTER >
+    (
+      < LETTER >
+    | < DIGIT >
+    )* >
+| < #LETTER : [ "_", "a"-"z", "A"-"Z" ] >
+| < #DIGIT : [ "0"-"9" ] >
+}
+
+SimpleNode Start() :
+{}
+{
+  Procedure()
+  {
+    return jjtThis;
+  }
+}
+
+void Procedure() :
+{}
+{
+  Type() < MAIN > "(" ")" "{"
+  (
+    SentenceBlock()
+  )*
+  "}"
+}
+
+void SentenceBlock() :
+{}
+{
+  Sentence()
+| "{"
+  (
+    SentenceBlock()
+  )*
+  "}"
+}
+
+void Sentence() :
+{}
+{
+  SquenceSentence()
+| ConditionSentence()
+| LoopSentence()
+}
+
+void SquenceSentence() :
+{}
+{
+  StatementSentence() ";"
+| AssignmentSentence() ";"
+}
+
+void StatementSentence() :
+{}
+{
+  Type() Identifier()
+  (
+    "," Identifier()
+  )*
+}
+
+void Type() :
+{}
+{
+  < INT >
+| < DOUBLE >
+| < FLOAT >
+| < VOID >
+}
+
+void AssignmentSentence() :
+{
+  String arg1 = null;
+  String result = null;
+}
+{
+  //(=,e,_,id)
+  //public QTInfo(String operator, String arg1, String arg2, String result) 
+  result = Identifier() 
+  "=" 
+  arg1 = Expression()
+  {
+    QTInfo qtinfo = new QTInfo("=", arg1, "_", result);
+    qtList.addQTInfo(qtinfo);
+  }
+}
+
+void ConditionSentence() : //�������
+{
+  ConditionValue cValue = new ConditionValue();
+  int quad;
+}
+{
+  < IF > "(" cValue = Condition() ")"
+  {
+    cValue.backpatchTrueChain(QTInfo.size+1);
+  }
+  SentenceBlock()
+  {
+    cValue.backpatchFalseChain(QTInfo.size+1);
+  }
+  (
+    LOOKAHEAD(1)
+    < ELSE >
+    {
+      QTInfo qt = new QTInfo("j", "_", "_", "");
+      quad = QTInfo.size;
+      qtList.addQTInfo(qt);
+      cValue.backpatchFalseChain(QTInfo.size+1);
+    }
+    SentenceBlock()
+    {
+      qt = qtList.get(quad-1);
+      qt.setResult(QTInfo.size+1);
+    }
+  )?
+}
+  
+void LoopSentence() :
+{
+  ConditionValue chain = null;
+  int quad; //��¼�����ĵ�һ����Ԫʽ���
+}
+{
+  < WHILE > "("
+  {
+    quad = QTInfo.size + 1;
+  }
+  chain = Condition() ")"
+  {
+    chain.backpatchTrueChain(QTInfo.size + 1);
+  }
+  SentenceBlock()
+  {
+    qtList.addQTInfo(new QTInfo("j", "_", "_", quad));
+    chain.backpatchFalseChain(QTInfo.size + 1);
+  }
+}
+
+ConditionValue Condition() :
+{
+  String e1 = null;
+  String e2 = null;
+  String op = null;
+  ConditionValue chain = new ConditionValue();
+}
+{
+  e1 = Expression()
+  (
+    op = RelationOP()
+    e2 = Expression()
+  )?
+  {
+    if(op == null) {
+     	 QTInfo info = new QTInfo("jnz",e1,"_","T");
+    	 qtList.addQTInfo(info);
+   		 chain.mergeTrue(info);
+  }else {
+    QTInfo info = new QTInfo("j"+op,e1,e2,"T");
+    qtList.addQTInfo(info);
+    chain.mergeTrue(info);
+  }
+  QTInfo info = new QTInfo("j", "_","_","F");
+  qtList.addQTInfo(info);
+  chain.mergeFalse(info);
+
+  return chain;
+}
+}
+
+String RelationOP() :
+{
+  Token t = null;
+}
+{
+  (
+    t = < GT >
+  | t = < LT >
+  | t = < LE >
+  | t = < GE >
+  | t = < EQULAI >
+  | t = < UNEQUAL >
+  )
+  {
+    return t.image;
+  }
+}
+
+String Expression() :
+{
+  String str = null;
+}
+{
+  str = AdditiveExpression()
+  {
+    return str;
+  }
+}
+
+String AdditiveExpression() :
+{
+  String first = null;
+  String middle = null;
+  String newTemp = null;
+  Token op = null;
+}
+{
+  first = MultiplicativeExpression()
+  {
+    newTemp = first;
+  }
+  (
+    (
+      op = "+"
+    | op = "-"
+    )
+    middle = MultiplicativeExpression()
+    {
+      newTemp = VariableNameGenerator.genVariableName();
+      QTInfo qt = new QTInfo(op.image, first, middle, newTemp);
+      qtList.addQTInfo(qt);
+      first = newTemp;
+    }
+  )*
+  {
+    return newTemp;
+  }
+}
+
+String MultiplicativeExpression() :
+{
+  String first = null;
+  String middle = null;
+  String newTemp = null;
+  Token op = null;
+}
+{
+  first = UnaryExpression()
+  {
+    newTemp = first;
+  }
+  (
+    (
+      op = "*"
+    | op = "/"
+    | op = "%"
+    )
+    middle = UnaryExpression()
+    {
+      newTemp = VariableNameGenerator.genVariableName();
+      QTInfo qt = new QTInfo(op.image, first, middle, newTemp);
+      qtList.addQTInfo(qt);
+      first = newTemp;
+    }
+  )*
+  {
+    return newTemp;
+  }
+}
+
+String UnaryExpression() :
+{
+  String str = null;
+}
+{
+  "(" str = Expression() ")"{return str;}
+| str = Identifier(){return str;}
+| str = Integer(){return str;}
+}
+
+String Identifier() :
+{
+  Token t = null;
+}
+{
+  t = < IDENTIFIER >
+  {
+    return t.image;
+  }
+}
+
+String Integer() :
+{
+  Token t = null;
+}
+{
+  t = < INTEGER_LITERAL >
+  {
+    return t.image;
+  }
+}
